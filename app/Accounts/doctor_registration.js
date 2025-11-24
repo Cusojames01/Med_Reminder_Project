@@ -1,22 +1,20 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
-import * as ImagePicker from "expo-image-picker";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { useState } from "react";
 import {
-    Alert,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from "react-native";
 import { Button, RadioButton, TextInput } from "react-native-paper";
-import { auth, db, storage } from "../../firebaseconfig";
+import { auth, db } from "../../firebaseconfig"; // Removed storage import
+
 function generateDoctorID() {
   const randomPart = Math.random().toString(36).substring(2, 8).toUpperCase();
   return `DOC-${randomPart}`;
@@ -30,7 +28,7 @@ export default function DoctorRegistrationForm({ navigation }) {
     password: "",
     specialization: "",
     contactNumber: "",
-    profilePic: null,
+    profilePic: null, // Kept as null, will be updated later in homepage
     sex: "Male",
     licenseNumber: "",
     dateOfBirth: null,
@@ -45,96 +43,6 @@ export default function DoctorRegistrationForm({ navigation }) {
     setDoctor({ ...doctor, [field]: value });
   };
 
-  // --- FIXED IMAGE PICKER ---
-  const pickImage = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert("Permission Denied", "Gallery access is required.");
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'], // ✅ FIXED: Use MediaTypeOptions
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.5,
-      });
-
-      if (!result.canceled) {
-        setDoctor({ ...doctor, profilePic: result.assets[0].uri });
-      }
-    } catch (error) {
-      console.log("Picker Error:", error);
-      Alert.alert("Error", "Failed to pick image");
-    }
-  };
-
-  // --- FIXED UPLOAD FUNCTION (SIMPLIFIED & RELIABLE) ---
-const uploadImageToFirebase = async (uri, userID) => {
-  try {
-    console.log("🔄 Starting image upload...");
-    console.log("📍 URI:", uri);
-    console.log("👤 User ID:", userID);
-    
-    // For React Native, we need to handle the blob differently
-    const response = await fetch(uri);
-    const blob = await response.blob();
-    
-    console.log("✅ Blob created");
-    console.log("📊 Blob size:", blob.size);
-    console.log("📊 Blob type:", blob.type);
-    
-    // Simpler path that matches our storage rules
-    const timestamp = Date.now();
-    const filename = `doctor_profiles/${userID}_${timestamp}.jpg`;
-    
-    console.log("📁 Upload path:", filename);
-    
-    // Create storage reference
-    const storageRef = ref(storage, filename);
-    
-    // Set metadata to ensure it's treated as an image
-    const metadata = {
-      contentType: 'image/jpeg',
-      customMetadata: {
-        uploadedBy: userID,
-        uploadedAt: new Date().toISOString()
-      }
-    };
-    
-    console.log("📤 Uploading to Firebase Storage...");
-    
-    // Upload with metadata
-    const snapshot = await uploadBytes(storageRef, blob, metadata);
-    
-    console.log("✅ Upload successful!");
-    console.log("📦 Snapshot metadata:", snapshot.metadata);
-    
-    // Get download URL
-    const downloadURL = await getDownloadURL(snapshot.ref);
-    console.log("🌐 Download URL:", downloadURL);
-    
-    // Clean up blob
-    blob.close();
-    
-    return downloadURL;
-    
-  } catch (error) {
-    console.log("❌ Upload Error:");
-    console.log("   Code:", error.code);
-    console.log("   Message:", error.message);
-    console.log("   Full error:", JSON.stringify(error, null, 2));
-    
-    // Check if it's a permissions error
-    if (error.code === 'storage/unauthorized') {
-      console.log("🔒 This is a permissions error - check Firebase Storage Rules");
-    }
-    
-    throw error;
-  }
-};
-
   const handleDateChange = (event, selectedDate) => {
     setShowDatePicker(false);
     if (selectedDate) {
@@ -142,17 +50,17 @@ const uploadImageToFirebase = async (uri, userID) => {
     }
   };
 
-  // --- FIXED REGISTER FUNCTION ---
+  // --- FIXED REGISTER FUNCTION (No Image Upload) ---
   const handleRegister = async () => {
     const {
       fullName, email, password, specialization, contactNumber,
-      profilePic, sex, licenseNumber, dateOfBirth, hospital, address,
+      sex, licenseNumber, dateOfBirth, hospital, address,
     } = doctor;
 
-    // Validation
+    // Validation (Removed profilePic check)
     if (!fullName || !email || !password || !specialization || !contactNumber ||
-      !address || !profilePic || !licenseNumber || !hospital || !dateOfBirth) {
-      Alert.alert("Missing Fields", "Please complete all fields and select a picture.");
+      !address || !licenseNumber || !hospital || !dateOfBirth) {
+      Alert.alert("Missing Fields", "Please complete all fields.");
       return;
     }
 
@@ -176,21 +84,7 @@ const uploadImageToFirebase = async (uri, userID) => {
       const user = userCredential.user;
       console.log("✅ Auth user created:", user.uid);
 
-      // 3. Upload Image with better error handling
-      let downloadURL = null;
-      try {
-        if (profilePic) {
-          console.log("🖼️ Attempting image upload...");
-          downloadURL = await uploadImageToFirebase(profilePic, user.uid);
-          console.log("✅ Image uploaded successfully:", downloadURL);
-        }
-      } catch (uploadError) {
-        console.log("⚠️ Image upload failed, continuing without image:", uploadError);
-        // Continue registration even if image upload fails
-        downloadURL = null;
-      }
-
-      // 4. Prepare data for Firestore
+      // 4. Prepare data for Firestore (profilePic is null)
       const doctorData = {
         uid: user.uid,
         DoctorID,
@@ -201,7 +95,7 @@ const uploadImageToFirebase = async (uri, userID) => {
         licenseNumber: licenseNumber.trim(),
         specialization: specialization.trim(),
         contactNumber: contactNumber.trim(),
-        profilePic: downloadURL, // This will be null if upload failed
+        profilePic: null, // Set to null initially
         sex,
         dateOfBirth: dateOfBirth.toISOString(),
         hospital: hospital.trim(),
@@ -215,7 +109,7 @@ const uploadImageToFirebase = async (uri, userID) => {
       await setDoc(doc(db, "Users", user.uid), doctorData);
       console.log("✅ Successfully saved to Firestore");
 
-      Alert.alert("🎉 Success", "Doctor account created successfully!", [
+      Alert.alert("🎉 Success", "Doctor account created successfully! You can add a profile picture later from your homepage.", [
         { 
           text: "OK", 
           onPress: () => navigation.navigate("login") // Make sure this matches your login screen name
@@ -253,12 +147,6 @@ const uploadImageToFirebase = async (uri, userID) => {
         case 'auth/weak-password':
           errorMessage = "Password should be at least 6 characters.";
           break;
-        case 'storage/unknown':
-          errorMessage = "Image upload failed, but account was created. You can update your profile picture later.";
-          break;
-        case 'permission-denied':
-          errorMessage = "Database permission error. Please contact support.";
-          break;
         default:
           errorMessage = error.message || "Registration failed. Please try again.";
       }
@@ -278,13 +166,7 @@ const uploadImageToFirebase = async (uri, userID) => {
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <Text style={styles.title}>Doctor Registration</Text>
 
-          <TouchableOpacity onPress={pickImage} style={styles.imagePicker}>
-            {doctor.profilePic ? (
-              <Image source={{ uri: doctor.profilePic }} style={styles.image} />
-            ) : (
-              <Text style={styles.imgtext}>Select Profile Picture</Text>
-            )}
-          </TouchableOpacity>
+          {/* REMOVED IMAGE PICKER UI */}
 
           <TextInput 
             label="Full Name" 
@@ -411,17 +293,7 @@ const styles = StyleSheet.create({
     elevation: 10 
   },
   title: { fontSize: 28, fontWeight: "bold", alignSelf: "center", marginBottom: 20, color: "#3b5998" },
-  imagePicker: { 
-    alignSelf: "center", 
-    marginBottom: 20, 
-    width: 120, 
-    height: 120, 
-    backgroundColor: "#ddd", 
-    justifyContent: "center", 
-    alignItems: "center", 
-    borderRadius: 60 
-  },
-  image: { width: "100%", height: "100%", borderRadius: 60 },
+  // REMOVED imagePicker and image styles
   input: { marginBottom: 20, backgroundColor: "white" },
   radioRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   datePicker: { 
@@ -433,5 +305,5 @@ const styles = StyleSheet.create({
     borderColor: "#ccc" 
   },
   button: { paddingVertical: 8, width: "100%" },
-  imgtext: { color: "#777" },
+  // REMOVED imgtext style
 });

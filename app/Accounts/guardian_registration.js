@@ -1,12 +1,7 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
-import * as ImagePicker from "expo-image-picker";
-import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { useState } from "react";
 import {
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -16,7 +11,12 @@ import {
   View
 } from "react-native";
 import { Button, RadioButton, TextInput } from "react-native-paper";
-import { auth, db, storage } from "../../firebaseconfig";
+
+// FIREBASE IMPORTS (Tinanggal na ang Storage at ImagePicker)
+import { createUserWithEmailAndPassword } from "firebase/auth";
+import { doc, setDoc } from "firebase/firestore";
+import { auth, db } from "../../firebaseconfig";
+
 // GENERATE GUARDIAN ID
 function generateGuardianID() {
   const randomPart = Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -24,17 +24,17 @@ function generateGuardianID() {
 }
 
 export default function GuardianRegistrationForm({ navigation }) {
-  // --- STATE FOR GUARDIAN ONLY ---
+  // --- STATE ---
   const [guardian, setGuardian] = useState({
     fullName: "",
     email: "",
     address: "",
     password: "",
     contactNumber: "",
-    profilePic: null,
+    profilePic: null, // Default is null
     sex: "Male",
     dateOfBirth: null,
-    relationship_to_patient: "", // Ito ang unique field ng Guardian
+    relationship_to_patient: "",
   });
 
   const [hidePassword, setHidePassword] = useState(true);
@@ -45,48 +45,6 @@ export default function GuardianRegistrationForm({ navigation }) {
     setGuardian({ ...guardian, [field]: value });
   };
 
-  // --- 1. PICK IMAGE ---
-  const pickImage = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert("Permission Denied", "Gallery access is required.");
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'], // Fixed
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.5,
-      });
-
-      if (!result.canceled) {
-        setGuardian({ ...guardian, profilePic: result.assets[0].uri });
-      }
-    } catch (error) {
-      console.log("Picker Error:", error);
-    }
-  };
-
-  // --- 2. UPLOAD IMAGE ---
-  const uploadImageToFirebase = async (uri, guardianId) => {
-    try {
-      const response = await fetch(uri);
-      const blob = await response.blob();
-      
-      const filename = `${guardianId}_${Date.now()}.jpg`;
-      const storageRef = ref(storage, `guardian_profiles/${filename}`);
-      
-      await uploadBytes(storageRef, blob);
-      const downloadURL = await getDownloadURL(storageRef);
-      return downloadURL;
-    } catch (error) {
-      console.log("Upload Error:", error);
-      return null; 
-    }
-  };
-
   const handleDateChange = (event, selectedDate) => {
     setShowDatePicker(false);
     if (selectedDate) {
@@ -94,17 +52,17 @@ export default function GuardianRegistrationForm({ navigation }) {
     }
   };
 
-  // --- 3. REGISTER FUNCTION ---
+  // --- REGISTER FUNCTION (No Image Upload) ---
   const handleRegister = async () => {
     const {
       fullName, email, password, contactNumber,
-      profilePic, sex, dateOfBirth, relationship_to_patient, address,
+      sex, dateOfBirth, relationship_to_patient, address,
     } = guardian;
 
-    // Validation (Check kung may kulang)
+    // Validation (Tinanggal na ang profilePic sa check)
     if (!fullName || !email || !password || !contactNumber || 
-      !address || !profilePic || !relationship_to_patient || !dateOfBirth) {
-      Alert.alert("Missing Fields", "Please complete all fields and select a picture.");
+      !address || !relationship_to_patient || !dateOfBirth) {
+      Alert.alert("Missing Fields", "Please complete all required fields.");
       return;
     }
 
@@ -117,41 +75,42 @@ export default function GuardianRegistrationForm({ navigation }) {
       setLoading(true);
 
       // A. Create User in Auth
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
       const user = userCredential.user;
 
       // B. Generate ID
       const GuardianID = generateGuardianID();
 
-      // C. Upload Image
-      let downloadURL = null;
-      if (profilePic) {
-        downloadURL = await uploadImageToFirebase(profilePic, GuardianID);
-      }
-
-      // D. Prepare Data
+      // C. Prepare Data (profilePic is explicitly null)
       const guardianData = {
         uid: user.uid,
         GuardianID,
-        role: "Guardian", // Role is Guardian
-        fullName,
-        email,
-        address,
-        contactNumber,
-        relationship_to_patient, // Unique Field
-        profilePic: downloadURL,
+        role: "Guardian",
+        fullName: fullName.trim(),
+        email: email.trim(),
+        address: address.trim(),
+        contactNumber: contactNumber.trim(),
+        relationship_to_patient: relationship_to_patient.trim(),
+        profilePic: null, // Walang image sa simula
         sex,
         dateOfBirth: dateOfBirth.toISOString(),
         createdAt: new Date().toISOString(),
         isApproved: false,
       };
 
-      // E. Save to Firestore
+      // D. Save to Firestore
       await setDoc(doc(db, "Users", user.uid), guardianData);
 
       Alert.alert("Success", "Guardian account created!", [
         { text: "OK", onPress: () => navigation.navigate("login") },
       ]);
+
+      // Reset Form
+      setGuardian({
+        fullName: "", email: "", address: "", password: "",
+        contactNumber: "", profilePic: null, sex: "Male",
+        dateOfBirth: null, relationship_to_patient: "",
+      });
 
     } catch (error) {
       console.log("Error:", error);
@@ -172,20 +131,14 @@ export default function GuardianRegistrationForm({ navigation }) {
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <Text style={styles.title}>Guardian Registration</Text>
 
-          {/* Image Picker */}
-          <TouchableOpacity onPress={pickImage} style={styles.imagePicker}>
-            {guardian.profilePic ? (
-              <Image source={{ uri: guardian.profilePic }} style={styles.image} />
-            ) : (
-              <Text style={styles.imgtext}>Select Profile Picture</Text>
-            )}
-          </TouchableOpacity>
+          {/* Tinanggal na ang Image Picker UI dito */}
 
           <TextInput
             label="Full Name"
             value={guardian.fullName}
             onChangeText={(t) => handleChange("fullName", t)}
             style={styles.input}
+            disabled={loading}
           />
 
           <TextInput
@@ -193,6 +146,7 @@ export default function GuardianRegistrationForm({ navigation }) {
             value={guardian.address}
             onChangeText={(t) => handleChange("address", t)}
             style={styles.input}
+            disabled={loading}
           />
 
           <TextInput
@@ -202,6 +156,7 @@ export default function GuardianRegistrationForm({ navigation }) {
             style={styles.input}
             keyboardType="email-address"
             autoCapitalize="none"
+            disabled={loading}
           />
 
           <TextInput
@@ -216,6 +171,7 @@ export default function GuardianRegistrationForm({ navigation }) {
               />
             }
             style={styles.input}
+            disabled={loading}
           />
 
           <TextInput
@@ -224,6 +180,7 @@ export default function GuardianRegistrationForm({ navigation }) {
             onChangeText={(t) => handleChange("contactNumber", t)}
             style={styles.input}
             keyboardType="phone-pad"
+            disabled={loading}
           />
 
           {/* Sex */}
@@ -234,10 +191,12 @@ export default function GuardianRegistrationForm({ navigation }) {
               value={guardian.sex}
             >
               <View style={styles.radioRow}>
-                <RadioButton value="Male" />
-                <Text>Male</Text>
-                <RadioButton value="Female" />
-                <Text>Female</Text>
+                <View style={{flexDirection:'row', alignItems:'center'}}>
+                  <RadioButton value="Male" disabled={loading} /><Text>Male</Text>
+                </View>
+                <View style={{flexDirection:'row', alignItems:'center', marginLeft: 15}}>
+                  <RadioButton value="Female" disabled={loading} /><Text>Female</Text>
+                </View>
               </View>
             </RadioButton.Group>
           </View>
@@ -246,6 +205,7 @@ export default function GuardianRegistrationForm({ navigation }) {
           <TouchableOpacity
             onPress={() => setShowDatePicker(true)}
             style={styles.datePicker}
+            disabled={loading}
           >
             <Text>
               Date of Birth:{" "}
@@ -270,6 +230,7 @@ export default function GuardianRegistrationForm({ navigation }) {
             value={guardian.relationship_to_patient}
             onChangeText={(t) => handleChange("relationship_to_patient", t)}
             style={styles.input}
+            disabled={loading}
           />
 
           <View style={{ height: 100 }} />
@@ -303,7 +264,7 @@ const styles = StyleSheet.create({
   },
   footer: {
     padding: 20,
-    paddingBottom: 50, // Tinaasan para hindi matakpan ng Android nav bar
+    paddingBottom: Platform.OS === "ios" ? 40 : 60,
     backgroundColor: "white",
     borderTopWidth: 1,
     borderTopColor: "#ddd",
@@ -313,23 +274,8 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: "bold",
     alignSelf: "center",
-    marginBottom: 20,
+    marginBottom: 30, // Adjusted spacing
     color: "#3b5998",
-  },
-  imagePicker: {
-    alignSelf: "center",
-    marginBottom: 20,
-    width: 120,
-    height: 120,
-    backgroundColor: "#ddd",
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 60,
-  },
-  image: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 60,
   },
   input: {
     marginBottom: 20,
@@ -339,6 +285,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+    marginTop: 5
   },
   datePicker: {
     padding: 15,
@@ -351,8 +298,5 @@ const styles = StyleSheet.create({
   button: {
     paddingVertical: 8,
     width: "100%",
-  },
-  imgtext: {
-    color: "#777",
   },
 });

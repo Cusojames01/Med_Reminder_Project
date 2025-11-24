@@ -1,5 +1,15 @@
-import { useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useLayoutEffect, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
+} from 'react-native';
 import { Button, TextInput } from 'react-native-paper';
 
 // FIREBASE IMPORTS
@@ -13,7 +23,12 @@ export default function LoginForm({ navigation }) {
   const [hidePassword, setHidePassword] = useState(true);
   const [loading, setLoading] = useState(false);
 
- const handleLogin = async () => {
+  // --- HIDE HEADER (NO MORE GLITCH) ---
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: false });
+  }, []);
+
+  const handleLogin = async () => {
     if (!email || !password) {
       Alert.alert("Error", "Please enter both email and password");
       return;
@@ -22,133 +37,181 @@ export default function LoginForm({ navigation }) {
     setLoading(true);
 
     try {
-      // 1. Check Auth (Verify Email & Pass)
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user; // Dito natin makukuha ang tamang UID
+      // Login using Auth
+      const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const user = userCredential.user;
 
-      // 2. Get User Data from Firestore
-      const docRef = doc(db, "Users", user.uid);
-      const docSnap = await getDoc(docRef);
+      // Fetch Firestore user data
+      const docSnap = await getDoc(doc(db, "Users", user.uid));
 
-      if (docSnap.exists()) {
-        const userData = docSnap.data();
-        
-        Alert.alert("Welcome Back!", `Logged in as ${userData.fullName}`);
+      if (!docSnap.exists()) {
+        Alert.alert("Error", "User data not found.");
+        setLoading(false);
+        return;
+      }
 
-        // --- ITO ANG FIX NA GINAWA KO: ---
-        // Pinalitan ko ang 'userData.DoctorID' ng 'user.uid'
-        // Pinalitan ko ang 'userData.patientID' ng 'user.uid'
-        // 'user.uid' ang susi para mahanap ang data sa kabilang screen.
+      const userData = docSnap.data();
 
-        if (userData.role === "Doctor") {
-          // Siguraduhin na 'doctor_homepage' nga ang pangalan sa Stack.Navigator mo sa App.js
-          navigation.navigate("doctor_homepage", { userID: user.uid }); 
-        } else if (userData.role === "Guardian") {
-          navigation.navigate("guardian_homepage", { userID: user.uid });
-        } else if (userData.role === "Patient") {
-          navigation.navigate("patient_homepage", { userID: user.uid });
-        } else {
-          navigation.navigate("Home");
-        }
-      } else {
-        Alert.alert("Error", "User data not found in database.");
+      // Role-based redirection
+      switch (userData.role) {
+        case "Doctor":
+          navigation.replace("doctor_homepage", { userID: user.uid });
+          break;
+        case "Guardian":
+          navigation.replace("guardian_homepage", { userID: user.uid });
+          break;
+        case "Patient":
+          navigation.replace("patient_homepage", { userID: user.uid });
+          break;
+        default:
+          navigation.replace("Home");
       }
 
     } catch (error) {
       console.error("Login error:", error);
       Alert.alert("Login Error", "Invalid email or password.");
-    } finally {
-      setLoading(false);
     }
+
+    setLoading(false);
   };
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Medication Reminder</Text>
-
-      <TextInput
-        label="Email"
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        style={styles.input}
-        autoCapitalize="none"
-        disabled={loading}
-      />
-
-      <TextInput
-        label="Password"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry={hidePassword}
-        disabled={loading}
-        right={
-          <TextInput.Icon
-            icon={hidePassword ? "eye" : "eye-off"}
-            onPress={() => setHidePassword(!hidePassword)}
-            color={hidePassword ? "gray" : "black"}
-          />
-        }
-        style={styles.input}
-      />
-
-      <Button 
-        mode="contained" 
-        onPress={handleLogin} 
-        style={styles.button}
-        loading={loading}
-        disabled={loading}
+    <KeyboardAvoidingView 
+      behavior={Platform.OS === "ios" ? "padding" : "height"} 
+      style={{flex:1}}
+    >
+      <ScrollView 
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        {loading ? "Logging in..." : "Login"}
-      </Button>
+        
+        {/* LOGO */}
+        <View style={styles.logoContainer}>
+          <View style={styles.logoCircle}>
+            <Ionicons name="medkit" size={60} color="#4A90E2" />
+          </View>
+        </View>
 
-      <TouchableOpacity onPress={() => Alert.alert("Forgot Password", "Functionality coming soon!")}>
-        <Text style={styles.forgot}>Forgot Password?</Text>
-      </TouchableOpacity>
+        <Text style={styles.title}>Medication Reminder</Text>
+        <Text style={styles.subtitle}>Sign in to continue</Text>
 
-      <View style={styles.signupContainer}>
-        <Text>Dont have an account? </Text>
-        <TouchableOpacity onPress={() => navigation.navigate("ChooseRole")}>
-          <Text style={styles.signupText}>Sign Up</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+        {/* Email */}
+        <TextInput
+          label="Email"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          style={styles.input}
+          autoCapitalize="none"
+          disabled={loading}
+          mode="outlined"
+          theme={{ colors: { primary: '#4A90E2' } }}
+        />
+
+        {/* Password */}
+        <TextInput
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={hidePassword}
+          disabled={loading}
+          mode="outlined"
+          theme={{ colors: { primary: '#4A90E2' } }}
+          right={
+            <TextInput.Icon
+              icon={hidePassword ? "eye" : "eye-off"}
+              onPress={() => setHidePassword(!hidePassword)}
+              color="gray"
+            />
+          }
+          style={styles.input}
+        />
+
+        {/* LOGIN BUTTON */}
+        <Button 
+          mode="contained" 
+          onPress={handleLogin} 
+          style={styles.button}
+          labelStyle={{ fontSize: 16, fontWeight: 'bold', paddingVertical: 5 }}
+          loading={loading}
+          disabled={loading}
+          buttonColor="#4A90E2"
+        >
+          {loading ? "Logging in..." : "Login"}
+        </Button>
+
+        {/* SIGN UP */}
+        <View style={styles.signupContainer}>
+          <Text style={{color: '#666'}}>Dont have an account? </Text>
+          <TouchableOpacity onPress={() => navigation.navigate("ChooseRole")}>
+            <Text style={styles.signupText}>Sign Up</Text>
+          </TouchableOpacity>
+        </View>
+
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
     padding: 20,
+    paddingTop: 60,
     justifyContent: 'center',
-    backgroundColor: '#f0f4f7',
+    backgroundColor: '#F4F7F9',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  logoCircle: {
+    width: 120,
+    height: 120,
+    backgroundColor: 'white',
+    borderRadius: 60,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: '#4A90E2',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    marginBottom: 10,
   },
   title: {
     fontSize: 28,
     fontWeight: 'bold',
     alignSelf: 'center',
-    marginBottom: 40,
-    color: '#3b5998',
+    color: '#333',
+    marginBottom: 5,
+    textAlign: 'center'
+  },
+  subtitle: {
+    fontSize: 16,
+    alignSelf: 'center',
+    color: '#777',
+    marginBottom: 30,
   },
   input: {
-    marginBottom: 20,
+    marginBottom: 15,
     backgroundColor: 'white',
   },
   button: {
-    marginVertical: 10,
-    padding: 5,
-  },
-  forgot: {
-    textAlign: 'center',
-    color: '#3b5998',
-    marginVertical: 10,
+    marginTop: 10,
+    marginBottom: 20,
+    borderRadius: 8,
+    elevation: 2,
   },
   signupContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: 20,
+    marginTop: 10,
+    marginBottom: 20
   },
   signupText: {
-    color: '#3b5998',
+    color: '#4A90E2',
     fontWeight: 'bold',
   },
 });
