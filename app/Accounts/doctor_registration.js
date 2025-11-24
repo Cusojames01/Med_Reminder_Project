@@ -1,4 +1,5 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { Stack, useRouter } from "expo-router"; // <--- 1. IMPORT useRouter
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { useState } from "react";
@@ -13,14 +14,17 @@ import {
   View
 } from "react-native";
 import { Button, RadioButton, TextInput } from "react-native-paper";
-import { auth, db } from "../../firebaseconfig"; // Removed storage import
+import { auth, db } from "../../firebaseconfig";
 
 function generateDoctorID() {
   const randomPart = Math.random().toString(36).substring(2, 8).toUpperCase();
   return `DOC-${randomPart}`;
 }
 
-export default function DoctorRegistrationForm({ navigation }) {
+// 2. REMOVE { navigation } prop
+export default function DoctorRegistrationForm() { 
+  const router = useRouter(); // <--- 3. INITIALIZE router
+
   const [doctor, setDoctor] = useState({
     address: "",
     fullName: "",
@@ -28,7 +32,7 @@ export default function DoctorRegistrationForm({ navigation }) {
     password: "",
     specialization: "",
     contactNumber: "",
-    profilePic: null, // Kept as null, will be updated later in homepage
+    profilePic: null, 
     sex: "Male",
     licenseNumber: "",
     dateOfBirth: null,
@@ -50,21 +54,18 @@ export default function DoctorRegistrationForm({ navigation }) {
     }
   };
 
-  // --- FIXED REGISTER FUNCTION (No Image Upload) ---
   const handleRegister = async () => {
     const {
       fullName, email, password, specialization, contactNumber,
       sex, licenseNumber, dateOfBirth, hospital, address,
     } = doctor;
 
-    // Validation (Removed profilePic check)
     if (!fullName || !email || !password || !specialization || !contactNumber ||
       !address || !licenseNumber || !hospital || !dateOfBirth) {
       Alert.alert("Missing Fields", "Please complete all fields.");
       return;
     }
 
-    // Password validation
     if (password.length < 6) {
       Alert.alert("Weak Password", "Password must be at least 6 characters long.");
       return;
@@ -72,19 +73,11 @@ export default function DoctorRegistrationForm({ navigation }) {
 
     try {
       setLoading(true);
-      console.log("🚀 Starting registration process...");
-
-      // 1. Generate Doctor ID first
+      
       const DoctorID = generateDoctorID();
-      console.log("🆔 Generated Doctor ID:", DoctorID);
-
-      // 2. Create Firebase Auth User
-      console.log("👤 Creating auth user...");
       const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
       const user = userCredential.user;
-      console.log("✅ Auth user created:", user.uid);
 
-      // 4. Prepare data for Firestore (profilePic is null)
       const doctorData = {
         uid: user.uid,
         DoctorID,
@@ -95,7 +88,7 @@ export default function DoctorRegistrationForm({ navigation }) {
         licenseNumber: licenseNumber.trim(),
         specialization: specialization.trim(),
         contactNumber: contactNumber.trim(),
-        profilePic: null, // Set to null initially
+        profilePic: null, 
         sex,
         dateOfBirth: dateOfBirth.toISOString(),
         hospital: hospital.trim(),
@@ -103,55 +96,27 @@ export default function DoctorRegistrationForm({ navigation }) {
         isApproved: false,
       };
 
-      console.log("💾 Saving to Firestore...", doctorData);
-
-      // 5. Save to Firestore
       await setDoc(doc(db, "Users", user.uid), doctorData);
-      console.log("✅ Successfully saved to Firestore");
 
-      Alert.alert("🎉 Success", "Doctor account created successfully! You can add a profile picture later from your homepage.", [
+      Alert.alert("🎉 Success", "Doctor account created successfully!", [
         { 
           text: "OK", 
-          onPress: () => navigation.navigate("login") // Make sure this matches your login screen name
+          // 4. USE router.replace instead of navigation.navigate
+          onPress: () => router.replace("/Accounts/login") 
         },
       ]);
 
-      // Reset form
       setDoctor({
-        address: "",
-        fullName: "",
-        email: "",
-        password: "",
-        specialization: "",
-        contactNumber: "",
-        profilePic: null,
-        sex: "Male",
-        licenseNumber: "",
-        dateOfBirth: null,
-        hospital: "",
+        address: "", fullName: "", email: "", password: "", specialization: "",
+        contactNumber: "", profilePic: null, sex: "Male", licenseNumber: "",
+        dateOfBirth: null, hospital: "",
       });
       
     } catch (error) {
       console.log("❌ Registration Error:", error);
-      
-      let errorMessage = "Registration failed. Please try again.";
-      
-      // Handle specific error codes
-      switch (error.code) {
-        case 'auth/email-already-in-use':
-          errorMessage = "This email is already registered. Please use a different email.";
-          break;
-        case 'auth/invalid-email':
-          errorMessage = "Invalid email format.";
-          break;
-        case 'auth/weak-password':
-          errorMessage = "Password should be at least 6 characters.";
-          break;
-        default:
-          errorMessage = error.message || "Registration failed. Please try again.";
-      }
-      
-      Alert.alert("Registration Error", errorMessage);
+      let errorMessage = "Registration failed.";
+      if (error.code === 'auth/email-already-in-use') errorMessage = "Email already in use.";
+      Alert.alert("Error", errorMessage);
     } finally {
       setLoading(false);
     }
@@ -162,11 +127,12 @@ export default function DoctorRegistrationForm({ navigation }) {
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
+      {/* Optional: Hide Header */}
+      <Stack.Screen options={{ headerShown: false }} />
+
       <View style={styles.mainContainer}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <Text style={styles.title}>Doctor Registration</Text>
-
-          {/* REMOVED IMAGE PICKER UI */}
 
           <TextInput 
             label="Full Name" 
@@ -293,7 +259,6 @@ const styles = StyleSheet.create({
     elevation: 10 
   },
   title: { fontSize: 28, fontWeight: "bold", alignSelf: "center", marginBottom: 20, color: "#3b5998" },
-  // REMOVED imagePicker and image styles
   input: { marginBottom: 20, backgroundColor: "white" },
   radioRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   datePicker: { 
@@ -305,5 +270,4 @@ const styles = StyleSheet.create({
     borderColor: "#ccc" 
   },
   button: { paddingVertical: 8, width: "100%" },
-  // REMOVED imgtext style
 });

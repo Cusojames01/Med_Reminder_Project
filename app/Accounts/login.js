@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLayoutEffect, useState } from 'react';
+import { Stack, useRouter } from 'expo-router'; // <--- IMPORT ITO
+import { useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -17,16 +18,15 @@ import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from "../../firebaseconfig";
 
-export default function LoginForm({ navigation }) {
+export default function LoginForm() { // <--- Wala nang { navigation } dito
+  const router = useRouter(); // <--- Gamitin ang router hook
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [hidePassword, setHidePassword] = useState(true);
   const [loading, setLoading] = useState(false);
 
-  // --- HIDE HEADER (NO MORE GLITCH) ---
-  useLayoutEffect(() => {
-    navigation.setOptions({ headerShown: false });
-  }, []);
+  // --- TINANGGAL NA ANG USELAYOUTEFFECT ---
+  // Ang header settings ay nasa loob na ng return (Stack.Screen)
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -52,19 +52,21 @@ export default function LoginForm({ navigation }) {
 
       const userData = docSnap.data();
 
-      // Role-based redirection
+      // Role-based redirection (USING ROUTER.REPLACE)
+      // Note: Siguraduhing tama ang spelling ng folders mo (e.g., Gaurdian vs Guardian)
       switch (userData.role) {
         case "Doctor":
-          navigation.replace("doctor_homepage", { userID: user.uid });
+          router.replace({ pathname: "/Doctor/doctor_homepage", params: { userID: user.uid } });
           break;
         case "Guardian":
-          navigation.replace("guardian_homepage", { userID: user.uid });
+          // Check mo kung 'Gaurdian' or 'Guardian' ang folder name mo
+          router.replace({ pathname: "/Gaurdian/guardian_homepage", params: { userID: user.uid } });
           break;
         case "Patient":
-          navigation.replace("patient_homepage", { userID: user.uid });
+          router.replace({ pathname: "/Patient/patient_homepage", params: { userID: user.uid } });
           break;
         default:
-          navigation.replace("Home");
+          Alert.alert("Error", "Unknown Role");
       }
 
     } catch (error) {
@@ -80,6 +82,9 @@ export default function LoginForm({ navigation }) {
       behavior={Platform.OS === "ios" ? "padding" : "height"} 
       style={{flex:1}}
     >
+      {/* DITO NA ANG HEADER SETTINGS PARA IWAS CRASH */}
+      <Stack.Screen options={{ headerShown: false }} />
+
       <ScrollView 
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
@@ -144,7 +149,8 @@ export default function LoginForm({ navigation }) {
         {/* SIGN UP */}
         <View style={styles.signupContainer}>
           <Text style={{color: '#666'}}>Dont have an account? </Text>
-          <TouchableOpacity onPress={() => navigation.navigate("ChooseRole")}>
+          {/* Palitan ang navigation.navigate ng router.push */}
+          <TouchableOpacity onPress={() => router.push("/Accounts/roles")}> 
             <Text style={styles.signupText}>Sign Up</Text>
           </TouchableOpacity>
         </View>

@@ -1,4 +1,5 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { Stack, useRouter } from "expo-router"; // <--- 1. IMPORT
 import { useState } from "react";
 import {
   Alert,
@@ -23,7 +24,10 @@ function generatePatientID() {
   return `PAT-${randomPart}`;
 }
 
-export default function PatientRegistrationForm({ navigation }) {
+// 2. REMOVED { navigation } prop
+export default function PatientRegistrationForm() {
+  const router = useRouter(); // <--- 3. INITIALIZE router
+
   // --- STATE ---
   const [patient, setPatient] = useState({
     fullName: "",
@@ -34,7 +38,7 @@ export default function PatientRegistrationForm({ navigation }) {
     profilePic: null, 
     sex: "Male",
     dateOfBirth: null,
-    medical_condition: "", // Pinalitan ang relationship ng medical_condition base sa screenshot
+    medical_condition: "", 
   });
 
   const [hidePassword, setHidePassword] = useState(true);
@@ -54,13 +58,11 @@ export default function PatientRegistrationForm({ navigation }) {
 
   // --- REGISTER FUNCTION ---
   const handleRegister = async () => {
-    // 1. EXTRACT DATA
     const {
       fullName, email, password, contactNumber,
       sex, dateOfBirth, medical_condition, address,
     } = patient;
 
-    // 2. VALIDATION
     if (!fullName || !email || !password || !contactNumber || 
       !address || !medical_condition || !dateOfBirth) {
       Alert.alert("Missing Fields", "Please complete all required fields.");
@@ -75,38 +77,37 @@ export default function PatientRegistrationForm({ navigation }) {
     try {
       setLoading(true);
 
-      // A. Create User in Auth
       const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
       const user = userCredential.user;
 
-      // B. Generate ID (PAT-XXXXXX)
       const customID = generatePatientID();
 
-      // C. Prepare Data (Matching the Screenshot structure)
       const patientData = {
         uid: user.uid,
-        customID: customID,      // Base sa screenshot: customID
-        role: "Patient",         // Base sa screenshot: role is Patient
+        customID: customID,      
+        role: "Patient",         
         fullName: fullName.trim(),
         email: email.trim(),
         address: address.trim(),
         contactNumber: contactNumber.trim(),
-        medical_condition: medical_condition.trim(), // Base sa screenshot
-        profilePic: null,        // Null muna gaya ng dati
+        medical_condition: medical_condition.trim(), 
+        profilePic: null,        
         sex,
         dateOfBirth: dateOfBirth.toISOString(),
         createdAt: new Date().toISOString(),
-        isApproved: false,       // Base sa screenshot: false
+        isApproved: false,       
       };
 
-      // D. Save to Firestore
       await setDoc(doc(db, "Users", user.uid), patientData);
 
       Alert.alert("Success", "Patient account created!", [
-        { text: "OK", onPress: () => navigation.navigate("login") },
+        { 
+          text: "OK", 
+          // 4. USE router.replace
+          onPress: () => router.replace("/Accounts/login") 
+        },
       ]);
 
-      // Reset Form
       setPatient({
         fullName: "", email: "", address: "", password: "",
         contactNumber: "", profilePic: null, sex: "Male",
@@ -128,6 +129,9 @@ export default function PatientRegistrationForm({ navigation }) {
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
+      {/* Optional: Hide Header */}
+      <Stack.Screen options={{ headerShown: false }} />
+
       <View style={styles.mainContainer}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <Text style={styles.title}>Patient Registration</Text>

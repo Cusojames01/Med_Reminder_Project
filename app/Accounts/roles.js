@@ -1,16 +1,22 @@
-// ChooseRole.js
+import { Stack, useRouter } from 'expo-router'; // <--- 1. IMPORT
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from 'react-native-paper';
 
-export default function ChooseRole({ navigation }) {
+export default function ChooseRole() { // <--- 2. REMOVED navigation prop
+  const router = useRouter(); // <--- 3. INITIALIZE router
+
   return (
     <View style={styles.container}>
+      {/* Optional: Hide Header if needed */}
+      <Stack.Screen options={{ headerShown: false }} />
+
       <Text style={styles.title}>Select Your Role</Text>
 
       <Button
         mode="contained"
         style={styles.button}
-        onPress={() => navigation.navigate("DoctorRegistrationForm", { role: "Doctor" })}
+        // 4. USE router.push with the correct file path
+        onPress={() => router.push("/Accounts/doctor_registration")}
       >
         Doctor
       </Button>
@@ -18,7 +24,7 @@ export default function ChooseRole({ navigation }) {
       <Button
         mode="contained"
         style={styles.button}
-        onPress={() => navigation.navigate("PatientRegistrationForm", { role: "Patient" })}
+        onPress={() => router.push("/Accounts/patient_registration")}
       >
         Patient
       </Button>
@@ -26,7 +32,7 @@ export default function ChooseRole({ navigation }) {
       <Button
         mode="contained"
         style={styles.button}
-        onPress={() => navigation.navigate("GuardianRegistrationForm", { role: "Guardian" })}
+        onPress={() => router.push("/Accounts/guardian_registration")}
       >
         Guardian
       </Button>

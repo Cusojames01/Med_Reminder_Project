@@ -37,6 +37,9 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+// --- EXPO ROUTER IMPORTS ---
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+
 import { auth, db, storage } from '../../firebaseconfig';
 import SupplyCircle from '../Doctor/SupplyCircle';
 
@@ -80,8 +83,10 @@ function ReminderItem({ item, onViewPress }) {
   );
 }
 
-export default function GuardianHome({ route, navigation }) {
-  const { userID } = route.params;
+export default function GuardianHome() { // <--- REMOVED PROPS
+  // --- EXPO ROUTER HOOKS ---
+  const { userID } = useLocalSearchParams();
+  const router = useRouter();
   
   // --- STATES ---
   const [user, setUser] = useState(null);
@@ -118,6 +123,8 @@ export default function GuardianHome({ route, navigation }) {
 
   // --- FETCH DATA ---
   const fetchData = useCallback(async () => {
+    if (!userID) return; // Safety Check
+
     try {
       setLoadingUser(true);
 
@@ -134,6 +141,7 @@ export default function GuardianHome({ route, navigation }) {
         currentLinkedIds = userData.linkedPatientIds || [];
       } else {
         Alert.alert("Error", "User not found");
+        router.replace("/Accounts/login");
         return;
       }
 
@@ -255,7 +263,7 @@ export default function GuardianHome({ route, navigation }) {
   const pickImageForEdit = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ 
-          mediaTypes: 'images', 
+          mediaTypes: 'images', // <--- FIXED: String literal
           allowsEditing: true, aspect: [1, 1], quality: 0.5 
       });
       if (!result.canceled) {
@@ -282,10 +290,10 @@ export default function GuardianHome({ route, navigation }) {
   };
 
   const handleDateChange = (event, selectedDate) => { setShowDatePicker(false); if (selectedDate) setEditUser({ ...editUser, dateOfBirth: selectedDate.toISOString() }); };
-  const handleLogout = () => { Alert.alert("Logout", "Are you sure?", [{ text: "Cancel", style: "cancel" }, { text: "Logout", style: "destructive", onPress: () => signOut(auth).then(() => navigation.navigate("login")) }]); };
+  const handleLogout = () => { Alert.alert("Logout", "Are you sure?", [{ text: "Cancel", style: "cancel" }, { text: "Logout", style: "destructive", onPress: () => signOut(auth).then(() => router.replace("/Accounts/login")) }]); }; // <--- FIXED
 
   const handleDeleteAccount = () => {
-      Alert.alert("Delete Account", "Permanent?", [{text:"Cancel"}, {text:"Delete", style:"destructive", onPress: async()=>{ try { const u = auth.currentUser; if(u) { await deleteDoc(doc(db,"Users",userID)); await deleteUser(u); navigation.navigate("login"); } } catch { Alert.alert("Error", "Failed to delete account"); } }}]);
+      Alert.alert("Delete Account", "Permanent?", [{text:"Cancel"}, {text:"Delete", style:"destructive", onPress: async()=>{ try { const u = auth.currentUser; if(u) { await deleteDoc(doc(db,"Users",userID)); await deleteUser(u); router.replace("/Accounts/login"); } } catch { Alert.alert("Error", "Failed to delete account"); } }}]); // <--- FIXED
   };
 
   // --- LINK PATIENT ---
@@ -426,6 +434,9 @@ export default function GuardianHome({ route, navigation }) {
 
   return (
     <View style={styles.container}>
+      {/* HIDE HEADER TO PREVENT CRASH */}
+      <Stack.Screen options={{ headerShown: false }} />
+
       {/* HEADER */}
       <View style={styles.homeHeader}>
         <TouchableOpacity onPress={() => setDropdownVisible(!dropdownVisible)} style={styles.profileSection}>

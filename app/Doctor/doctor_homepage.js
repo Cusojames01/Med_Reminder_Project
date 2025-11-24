@@ -35,6 +35,9 @@ import {
   View
 } from 'react-native';
 import { LineChart } from 'react-native-chart-kit';
+// --- EXPO ROUTER IMPORTS ---
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+
 import { auth, db, storage } from "../../firebaseconfig";
 import SupplyCircle from './SupplyCircle';
 
@@ -97,9 +100,13 @@ const ImageModal = ({ visible, imageUrl, onClose }) => {
     );
 };
 
-export default function DoctorHome({ route, navigation }) {
-  const { userID } = route.params;
+// --- MAIN COMPONENT ---
+export default function DoctorHome() { // <--- TINANGGAL ANG { route, navigation }
   
+  // --- EXPO ROUTER HOOKS ---
+  const { userID } = useLocalSearchParams(); // <--- ITO ANG FIX SA ERROR
+  const router = useRouter();
+
   // --- STATES ---
   const [user, setUser] = useState(null);
   const [editUser, setEditUser] = useState({});
@@ -134,6 +141,8 @@ export default function DoctorHome({ route, navigation }) {
 
   // --- FETCH DATA ---
   const fetchData = useCallback(async () => {
+    if (!userID) return; // Safety check
+
     try {
       setLoadingUser(true);
       
@@ -142,7 +151,6 @@ export default function DoctorHome({ route, navigation }) {
       const docSnap = await getDoc(docRef);
       if (docSnap.exists()) {
         const userData = docSnap.data();
-        // Ang userData dito ay naglalaman na ng lahat ng fields mula sa database screenshot niyo
         setUser(userData);
         setEditUser(userData);
       } else {
@@ -236,9 +244,8 @@ export default function DoctorHome({ route, navigation }) {
     setIsRefreshing(false);
   }, [fetchData]);
 
-  // --- IMAGE VIEW HANDLER (Modified to use editUser) ---
+  // --- IMAGE VIEW HANDLER ---
   const handleViewImage = () => {
-      // Check kung may profile pic at HINDI editing mode
       if (editUser?.profilePic && !isEditing) { 
           setIsImageViewerVisible(true);
       }
@@ -287,7 +294,7 @@ export default function DoctorHome({ route, navigation }) {
       }
       await updateDoc(doc(db, "Users", userID), updatedData);
       setUser(updatedData);
-      setEditUser(updatedData); // Update editUser din para updated ang image sa modal
+      setEditUser(updatedData);
       setNewProfilePic(null);
       setIsEditing(false);
       Alert.alert("Success", "Profile updated successfully!");
@@ -304,7 +311,7 @@ export default function DoctorHome({ route, navigation }) {
                   if (u) {
                       await deleteDoc(doc(db, "Users", userID));
                       await deleteUser(u);
-                      navigation.navigate("LoginForm");
+                      router.replace("/Accounts/login"); // <--- UPDATED
                   }
               } catch (error) {
                   console.log(error);
@@ -315,7 +322,7 @@ export default function DoctorHome({ route, navigation }) {
   };
 
   const handleLogout = () => { 
-    Alert.alert("Logout", "Are you sure?", [{ text: "Cancel", style: "cancel" }, { text: "Logout", style: "destructive", onPress: () => signOut(auth).then(() => navigation.navigate("login")) }]);
+    Alert.alert("Logout", "Are you sure?", [{ text: "Cancel", style: "cancel" }, { text: "Logout", style: "destructive", onPress: () => signOut(auth).then(() => router.replace("/Accounts/login")) }]); // <--- UPDATED
   };
 
   // --- REMINDER LOGIC ---
@@ -432,10 +439,11 @@ export default function DoctorHome({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      {/* ================= HOME HEADER (Image Click REMOVED) ================= */}
+      {/* STACK SCREEN: HIDE HEADER TO PREVENT CRASH */}
+      <Stack.Screen options={{ headerShown: false }} />
+
       <View style={styles.homeHeader}>
         <TouchableOpacity onPress={() => setDropdownVisible(!dropdownVisible)} style={styles.profileSection}>
-          {/* Tanggalin ang Image Click dito */}
           {user?.profilePic ? <Image source={{ uri: user.profilePic }} style={styles.homeProfilePic} /> : <View style={[styles.homeProfilePic, styles.placeholderProfile]}><Text style={styles.placeholderText}>{user?.fullName ? user.fullName.charAt(0).toUpperCase() : 'D'}</Text></View>}
           <View style={styles.profileTextContainer}><Text style={styles.profileName}>{user?.fullName}</Text><Text style={styles.profileRole}>{user?.role}</Text></View>
         </TouchableOpacity>
@@ -459,47 +467,46 @@ export default function DoctorHome({ route, navigation }) {
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} colors={['#4A90E2']} />}
       />
 
-      {/* ================= PROFILE MODAL (UPDATED WITH IMAGE CLICK LOGIC) ================= */}
+      {/* ================= PROFILE MODAL ================= */}
       <Modal visible={modalVisible} animationType="slide">
         <View style={styles.modalHeader}><Text style={styles.modalTitle}>Profile</Text><TouchableOpacity onPress={() => setModalVisible(false)}><Ionicons name="close" size={24} color="#333" /></TouchableOpacity></View>
         <ScrollView style={styles.modalContainer}>
           <View style={styles.profile_personalHeader}>
-            {/* Logic: I-click for edit kapag isEditing. I-click for view kapag HINDI isEditing. */}
             <TouchableOpacity 
                 onPress={isEditing ? pickImage : handleViewImage} 
-                disabled={!isEditing && !editUser.profilePic} // I-disable kung walang pic AT hindi editing mode
+                disabled={!isEditing && !editUser.profilePic} 
             >
               {editUser.profilePic ? <Image source={{ uri: editUser.profilePic }} style={styles.profile_modalProfilePic} /> : <View style={[styles.profile_modalProfilePic, styles.placeholderProfile]}><Text style={styles.placeholderText}>{editUser.fullName ? editUser.fullName.charAt(0).toUpperCase() : 'D'}</Text></View>}
-              {isEditing && <Text style={{textAlign:'center', color:'#3498DB', fontSize:12}}>{editUser.profilePic ? 'Change Photo' : 'Add Photo'}</Text>} {/* <-- FIX APPLIED */}
+              {isEditing && <Text style={{textAlign:'center', color:'#3498DB', fontSize:12}}>{editUser.profilePic ? 'Change Photo' : 'Add Photo'}</Text>} 
             </TouchableOpacity>
             <View style={{ marginLeft: 15 }}><Text style={styles.profile_modalName}>{user?.fullName}</Text><Text style={styles.profile_DoctorID}>{user?.DoctorID}</Text></View>
           </View>
 
-          {/* Email (Read-only) */}
+          {/* Email */}
           <View style={styles.profile_detailRow}>
             <Text style={styles.profile_inputLabel}>Email</Text>
             <Text style={styles.profile_valueText}>{editUser.email}</Text>
           </View>
 
-          {/* Specialization (Editable) */}
+          {/* Specialization */}
           <View style={styles.profile_detailRow}>
             <Text style={styles.profile_inputLabel}>Specialization</Text>
             {isEditing ? <TextInput style={styles.profile_input} value={editUser.specialization} onChangeText={t => setEditUser({...editUser, specialization: t})} /> : <Text style={styles.profile_valueText}>{editUser.specialization}</Text>}
           </View>
 
-          {/* License Number (Editable) */}
+          {/* License Number */}
           <View style={styles.profile_detailRow}>
             <Text style={styles.profile_inputLabel}>License Number</Text>
             {isEditing ? <TextInput style={styles.profile_input} value={editUser.licenseNumber} onChangeText={t => setEditUser({...editUser, licenseNumber: t})} /> : <Text style={styles.profile_valueText}>{editUser.licenseNumber}</Text>}
           </View>
 
-          {/* Sex (Read-only for now) */}
+          {/* Sex */}
           <View style={styles.profile_detailRow}>
             <Text style={styles.profile_inputLabel}>Sex</Text>
             <Text style={styles.profile_valueText}>{editUser.sex}</Text>
           </View>
 
-          {/* Date of Birth (Read-only and Formatted) */}
+          {/* Date of Birth */}
           <View style={styles.profile_detailRow}>
             <Text style={styles.profile_inputLabel}>Date of Birth</Text>
             <Text style={styles.profile_valueText}>
@@ -507,10 +514,13 @@ export default function DoctorHome({ route, navigation }) {
             </Text>
           </View>
 
-          {/* --- EXISTING FIELDS --- */}
+          {/* Full Name */}
           <View style={styles.profile_detailRow}><Text style={styles.profile_inputLabel}>Full Name</Text>{isEditing ? <TextInput style={styles.profile_input} value={editUser.fullName} onChangeText={t => setEditUser({...editUser, fullName: t})} /> : <Text style={styles.profile_valueText}>{editUser.fullName}</Text>}</View>
+          {/* Address */}
           <View style={styles.profile_detailRow}><Text style={styles.profile_inputLabel}>Address</Text>{isEditing ? <TextInput style={styles.profile_input} value={editUser.address} onChangeText={t => setEditUser({...editUser, address: t})} /> : <Text style={styles.profile_valueText}>{editUser.address}</Text>}</View>
+          {/* Contact */}
           <View style={styles.profile_detailRow}><Text style={styles.profile_inputLabel}>Contact</Text>{isEditing ? <TextInput style={styles.profile_input} value={editUser.contactNumber} onChangeText={t => setEditUser({...editUser, contactNumber: t})} /> : <Text style={styles.profile_valueText}>{editUser.contactNumber}</Text>}</View>
+          {/* Hospital */}
           <View style={styles.profile_detailRow}><Text style={styles.profile_inputLabel}>Hospital</Text>{isEditing ? <TextInput style={styles.profile_input} value={editUser.hospital} onChangeText={t => setEditUser({...editUser, hospital: t})} /> : <Text style={styles.profile_valueText}>{editUser.hospital}</Text>}</View>
           
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20, marginBottom:20 }}>
@@ -520,14 +530,12 @@ export default function DoctorHome({ route, navigation }) {
               <><TouchableOpacity onPress={handleSaveProfile} style={styles.profile_saveBtn} disabled={isSaving}><Text style={styles.profile_buttonText}>{isSaving ? 'Saving...' : 'Save'}</Text></TouchableOpacity><TouchableOpacity onPress={() => { setIsEditing(false); setEditUser(user); setNewProfilePic(null); }} style={styles.profile_cancelBtn}><Text style={styles.profile_buttonText}>Cancel</Text></TouchableOpacity></>
             )}
           </View>
-          {/* DELETE ACCOUNT */}
           <TouchableOpacity onPress={handleDeleteAccount} style={styles.deleteAccountButton}><Ionicons name="trash" size={18} color="red" /><Text style={styles.deleteAccountText}>Delete Account</Text></TouchableOpacity>
           <View style={{height: 40}}/>
         </ScrollView>
       </Modal>
-      {/* ================= END PROFILE MODAL ================= */}
 
-      {/* REMINDER MODAL (unchanged) */}
+      {/* REMINDER MODAL */}
       <Modal visible={reminderModalVisible} animationType="slide">
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{flex:1}}>
           <View style={styles.modalHeader}><Text style={styles.modalTitle}>{editingReminderId ? "Edit Reminder" : "Add Reminder"}</Text><TouchableOpacity onPress={() => setReminderModalVisible(false)}><Ionicons name="close" size={24} color="#333" /></TouchableOpacity></View>
@@ -538,7 +546,6 @@ export default function DoctorHome({ route, navigation }) {
             <Text style={styles.formLabel}>Total Tablets *</Text><TextInput style={styles.formInput} placeholder="e.g., 30" keyboardType="numeric" value={newReminder.supply} onChangeText={v => setNewReminder({...newReminder, supply: v})} />
             <Text style={styles.formLabel}>Description</Text><TextInput style={[styles.formInput, {height:80}]} multiline value={newReminder.description} onChangeText={v => setNewReminder({...newReminder, description: v})} />
             <Text style={styles.formLabel}>Times (HH:MM AM/PM)</Text>
-            {/* FIX: Used addTimeSlot & removeTimeSlot here */}
             {times.map((time, i) => (<View key={i} style={{flexDirection:'row', marginBottom:10}}><TextInput style={[styles.formInput, {flex:1}]} placeholder="8:00 AM" value={time} onChangeText={t => handleTimeChange(t, i)} />{i > 0 && <TouchableOpacity onPress={() => removeTimeSlot(i)} style={{justifyContent:'center', padding:5}}><Ionicons name="remove-circle" size={24} color="red"/></TouchableOpacity>}</View>))}
             <TouchableOpacity onPress={addTimeSlot} style={styles.addTimeButton}><Text style={styles.addTimeText}>+ Add Time</Text></TouchableOpacity>
             <View style={{flexDirection:'row', marginTop:30, marginBottom:50}}><TouchableOpacity onPress={handleSaveReminder} style={[styles.button, styles.saveBtn]} disabled={isSaving}><Text style={styles.buttonText}>{isSaving ? "Saving..." : "Save"}</Text></TouchableOpacity><TouchableOpacity onPress={() => setReminderModalVisible(false)} style={[styles.button, styles.cancelBtn]}><Text style={styles.buttonText}>Cancel</Text></TouchableOpacity></View>
@@ -546,7 +553,7 @@ export default function DoctorHome({ route, navigation }) {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* VIEW MODAL (unchanged) */}
+      {/* VIEW MODAL */}
       <Modal visible={viewModalVisible} animationType="fade" transparent={true}>
         <View style={styles.viewModalOverlay}>
             <View style={styles.viewModalContainer}>
@@ -565,7 +572,6 @@ export default function DoctorHome({ route, navigation }) {
                     })}
                 </ScrollView>
                 <View style={{flexDirection:'row', marginTop:20, gap: 10}}>
-                    {/* FIX: Connected to handleEditPress and handleDeletePress */}
                     <TouchableOpacity onPress={handleEditPress} style={[styles.button, styles.editBtn]}><Text style={styles.buttonText}>Edit</Text></TouchableOpacity>
                     <TouchableOpacity onPress={handleDeletePress} style={[styles.button, styles.deleteBtn]}><Text style={styles.buttonText}>Delete</Text></TouchableOpacity>
                 </View>
@@ -574,7 +580,7 @@ export default function DoctorHome({ route, navigation }) {
         </View>
       </Modal>
 
-      {/* STATS MODAL (unchanged) */}
+      {/* STATS MODAL */}
       <Modal visible={statsModalVisible} animationType="slide" transparent={true}>
         <View style={styles.viewModalOverlay}>
             <View style={styles.viewModalContainer}>
@@ -585,7 +591,7 @@ export default function DoctorHome({ route, navigation }) {
         </View>
       </Modal>
       
-      {/* NEW: Image Viewer Modal (Using editUser.profilePic) */}
+      {/* NEW: Image Viewer Modal */}
       <ImageModal 
           visible={isImageViewerVisible} 
           imageUrl={editUser?.profilePic} 
@@ -599,6 +605,7 @@ export default function DoctorHome({ route, navigation }) {
   );
 }
 
+// --- IMAGE MODAL STYLES ---
 const imageModalStyles = StyleSheet.create({
     overlay: {
         flex: 1,

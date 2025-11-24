@@ -1,4 +1,5 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { Stack, useRouter } from "expo-router"; // <--- 1. IMPORT
 import { useState } from "react";
 import {
   Alert,
@@ -12,7 +13,7 @@ import {
 } from "react-native";
 import { Button, RadioButton, TextInput } from "react-native-paper";
 
-// FIREBASE IMPORTS (Tinanggal na ang Storage at ImagePicker)
+// FIREBASE IMPORTS
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../../firebaseconfig";
@@ -23,7 +24,10 @@ function generateGuardianID() {
   return `GAR-${randomPart}`;
 }
 
-export default function GuardianRegistrationForm({ navigation }) {
+// 2. REMOVED { navigation } prop
+export default function GuardianRegistrationForm() {
+  const router = useRouter(); // <--- 3. INITIALIZE router
+
   // --- STATE ---
   const [guardian, setGuardian] = useState({
     fullName: "",
@@ -31,7 +35,7 @@ export default function GuardianRegistrationForm({ navigation }) {
     address: "",
     password: "",
     contactNumber: "",
-    profilePic: null, // Default is null
+    profilePic: null, 
     sex: "Male",
     dateOfBirth: null,
     relationship_to_patient: "",
@@ -52,14 +56,14 @@ export default function GuardianRegistrationForm({ navigation }) {
     }
   };
 
-  // --- REGISTER FUNCTION (No Image Upload) ---
+  // --- REGISTER FUNCTION ---
   const handleRegister = async () => {
     const {
       fullName, email, password, contactNumber,
       sex, dateOfBirth, relationship_to_patient, address,
     } = guardian;
 
-    // Validation (Tinanggal na ang profilePic sa check)
+    // Validation
     if (!fullName || !email || !password || !contactNumber || 
       !address || !relationship_to_patient || !dateOfBirth) {
       Alert.alert("Missing Fields", "Please complete all required fields.");
@@ -81,7 +85,7 @@ export default function GuardianRegistrationForm({ navigation }) {
       // B. Generate ID
       const GuardianID = generateGuardianID();
 
-      // C. Prepare Data (profilePic is explicitly null)
+      // C. Prepare Data
       const guardianData = {
         uid: user.uid,
         GuardianID,
@@ -91,7 +95,7 @@ export default function GuardianRegistrationForm({ navigation }) {
         address: address.trim(),
         contactNumber: contactNumber.trim(),
         relationship_to_patient: relationship_to_patient.trim(),
-        profilePic: null, // Walang image sa simula
+        profilePic: null, 
         sex,
         dateOfBirth: dateOfBirth.toISOString(),
         createdAt: new Date().toISOString(),
@@ -102,7 +106,11 @@ export default function GuardianRegistrationForm({ navigation }) {
       await setDoc(doc(db, "Users", user.uid), guardianData);
 
       Alert.alert("Success", "Guardian account created!", [
-        { text: "OK", onPress: () => navigation.navigate("login") },
+        { 
+          text: "OK", 
+          // 4. USE router.replace
+          onPress: () => router.replace("/Accounts/login") 
+        },
       ]);
 
       // Reset Form
@@ -127,11 +135,12 @@ export default function GuardianRegistrationForm({ navigation }) {
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
+      {/* Optional: Hide Header */}
+      <Stack.Screen options={{ headerShown: false }} />
+
       <View style={styles.mainContainer}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <Text style={styles.title}>Guardian Registration</Text>
-
-          {/* Tinanggal na ang Image Picker UI dito */}
 
           <TextInput
             label="Full Name"
@@ -274,7 +283,7 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: "bold",
     alignSelf: "center",
-    marginBottom: 30, // Adjusted spacing
+    marginBottom: 30,
     color: "#3b5998",
   },
   input: {

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "med_reminder",
+    "name": "Medication Reminder",
     "slug": "med_reminder",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -59,6 +59,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "81a5cf35-379e-4497-8b05-9d3ac74dd104"
+      }
     }
   }
 }

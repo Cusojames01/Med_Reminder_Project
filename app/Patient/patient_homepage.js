@@ -35,12 +35,11 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+// --- EXPO ROUTER IMPORTS ---
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+
 import { auth, db, storage } from '../../firebaseconfig';
 import SupplyCircle from '../Doctor/SupplyCircle';
-   
-
-
-
 
 // Notification Handler
 Notifications.setNotificationHandler({
@@ -87,8 +86,11 @@ function PatientReminderItem({ item, onViewPress, onLongPress }) {
   );
 }
 
-export default function UserHome({ route, navigation }) {
-  const userID = route?.params?.userID;
+export default function UserHome() { // <--- REMOVED PROPS
+  // --- EXPO ROUTER HOOKS ---
+  const { userID } = useLocalSearchParams();
+  const router = useRouter();
+
   const [user, setUser] = useState(null);
   
   // UI States
@@ -158,7 +160,7 @@ export default function UserHome({ route, navigation }) {
       const docRef = doc(db, "Users", userID);
       const docSnap = await getDoc(docRef);
       if (docSnap.exists()) { const userData = docSnap.data(); setUser(userData); setEditUser(userData); } 
-      else { Alert.alert("Error", "User not found"); navigation.navigate("LoginForm"); return; }
+      else { Alert.alert("Error", "User not found"); router.replace("/Accounts/login"); return; } // <--- FIXED NAV
     } catch (e) { console.log("Error fetching user:", e); }
 
     try {
@@ -201,7 +203,7 @@ export default function UserHome({ route, navigation }) {
       setDosesForToday(todayDoses); setFilteredDoses(todayDoses); scheduleAlarms(todayDoses);
     } catch (e) { console.log("Error fetching reminders:", e); }
     setIsLoading(false);
-  }, [userID, scheduleAlarms, navigation]);
+  }, [userID, scheduleAlarms]); // Removed navigation dependency
 
   useEffect(() => { if(userID) fetchData(); const appStateSubscription = AppState.addEventListener('change', nextAppState => { if (nextAppState === 'active' && userID) fetchData(); }); return () => appStateSubscription.remove(); }, [fetchData, userID]);
   useEffect(() => { if (searchQuery === '') setFilteredDoses(dosesForToday); else { const lower = searchQuery.toLowerCase(); const filtered = dosesForToday.filter(d => d.medicineName.toLowerCase().includes(lower) || d.doctorName.toLowerCase().includes(lower)); setFilteredDoses(filtered); } }, [searchQuery, dosesForToday]);
@@ -229,11 +231,11 @@ export default function UserHome({ route, navigation }) {
     } catch (error) { console.log("Upload Error:", error); return null; }
   };
 
-  // 2. Pick Image for EDIT Mode
+  // 2. Pick Image for EDIT Mode (FIXED)
   const pickImageForEdit = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ 
-          mediaTypes: ImagePicker.MediaTypeOptions ? ImagePicker.MediaTypeOptions.Images : 'images', 
+          mediaTypes: 'images', // <--- FIXED: String literal
           allowsEditing: true, aspect: [1, 1], quality: 0.5 
       });
       if (!result.canceled) {
@@ -290,14 +292,17 @@ export default function UserHome({ route, navigation }) {
   const handleMarkAsTaken = async () => { if (!selectedDose) return; if (selectedDose.currentSupply <= 0) { Alert.alert("Out of Stock", "Supply is already empty."); return; } Speech.stop(); setIsMarkingAsTaken(true); try { const reminderDocRef = doc(db, "Reminders", selectedDose.reminderId); const batch = writeBatch(db); batch.update(reminderDocRef, { [`dosesTakenToday.${selectedDose.scheduledTime}`]: "Taken" }); batch.update(reminderDocRef, { currentSupply: increment(-1) }); await batch.commit(); await fetchData(); setViewModalVisible(false); } catch { Alert.alert("Error", "Failed to update."); } setIsMarkingAsTaken(false); };
   const handleMarkAsMissed = async () => { if (!selectedDose) return; Speech.stop(); try { const reminderDocRef = doc(db, "Reminders", selectedDose.reminderId); await updateDoc(reminderDocRef, { [`dosesTakenToday.${selectedDose.scheduledTime}`]: "Missed" }); await fetchData(); setViewModalVisible(false); } catch { Alert.alert("Error", "Failed to update."); } };
   const handleViewDetails = (item) => { setSelectedDose(item); setViewModalVisible(true); };
-  const handleDeleteAccount = () => { Alert.alert("Delete Account", "Permanent?", [{text:"Cancel"}, {text:"Delete", style:"destructive", onPress: async()=>{ try { const u = auth.currentUser; if(u) { await deleteDoc(doc(db,"Users",userID)); await deleteUser(u); navigation.navigate("login"); } } catch { Alert.alert("Error", "Failed to delete account"); } }}]); };
-  const handleLogout = () => { Alert.alert("Logout", "Are you sure?", [{text:"Cancel"}, {text:"Logout", onPress:()=>{ signOut(auth).then(() => navigation.navigate("login")); }}]); };
+  const handleDeleteAccount = () => { Alert.alert("Delete Account", "Permanent?", [{text:"Cancel"}, {text:"Delete", style:"destructive", onPress: async()=>{ try { const u = auth.currentUser; if(u) { await deleteDoc(doc(db,"Users",userID)); await deleteUser(u); router.replace("/Accounts/login"); } } catch { Alert.alert("Error", "Failed to delete account"); } }}]); };
+  const handleLogout = () => { Alert.alert("Logout", "Are you sure?", [{text:"Cancel"}, {text:"Logout", onPress:()=>{ signOut(auth).then(() => router.replace("/Accounts/login")); }}]); };
 
   if (isLoading) return <View style={styles.loader}><ActivityIndicator size="large" color="#4A90E2"/></View>;
   if (!user) return <View style={styles.loader}><Text>User data not found.</Text></View>;
 
   return (
     <View style={styles.container}>
+      {/* HIDE HEADER */}
+      <Stack.Screen options={{ headerShown: false }} />
+
       {/* HEADER */}
       <View style={styles.doctorHeader}>
         <View style={styles.headerContent}>
